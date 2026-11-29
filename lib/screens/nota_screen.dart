@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/app_store.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
+import '../utils/tarif_antar_jemput.dart';
 import '../utils/tema.dart';
 import '../utils/widgets.dart';
 
@@ -154,7 +155,12 @@ class NotaScreen extends StatelessWidget {
                           ),
                         );
                       }),
-                    if (aj != null) BarisKV('Antar-jemput', rupiah(aj.biaya)),
+                    if (aj != null)
+                      BarisKV(
+                          aj.jarakKm > 0
+                              ? 'Antar-jemput PP (${labelJarakKm(aj.jarakKm)})'
+                              : 'Antar-jemput PP',
+                          labelBiayaAntarJemput(aj.biaya)),
                     const Divider(height: 24),
                     Row(
                       children: [

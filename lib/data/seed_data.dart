@@ -18,36 +18,48 @@ class SeedResult {
       this.pesanan, this.detail, this.pembayaran, this.notifikasi);
 }
 
+/// Enam cabang resmi Send Shoes Care beserta alamatnya.
+List<Cabang> cabangResmi() => [
+      Cabang(
+          id: 1,
+          kode: 'PKY',
+          nama: 'Pekayon',
+          alamat:
+              'Jl. Kemandoran No.42, RT.004/RW.023, Pekayon Jaya, Kec. Bekasi Selatan, Kota Bekasi, Jawa Barat 17148 (Patokan: Dekat Zapay Jasa STNK)'),
+      Cabang(
+          id: 2,
+          kode: 'CPT',
+          nama: 'Cipete',
+          alamat:
+              'Jl. H. Saidi III No.10, RT.12/RW.2, Cipete Selatan, Kec. Cilandak, Kota Jakarta Selatan, DKI Jakarta 12410'),
+      Cabang(
+          id: 3,
+          kode: 'KGD',
+          nama: 'Kelapa Gading',
+          alamat:
+              'Grand Emerald Apartment, Kios GV10–11, Jl. Pegangsaan Dua No.3, Pegangsaan Dua, Kec. Kelapa Gading, Jakarta Utara'),
+      Cabang(
+          id: 4,
+          kode: 'KMG',
+          nama: 'Kemanggisan',
+          alamat:
+              'Jl. H. Syahdan, Gg. Keluarga, Kemanggisan, Kec. Palmerah, Kota Jakarta Barat'),
+      Cabang(
+          id: 5,
+          kode: 'PPV',
+          nama: 'Puri Park View',
+          alamat:
+              'Apartemen Puri Park View, Jl. Pesanggrahan No.88, Meruya Utara, Kec. Kembangan, Kota Jakarta Barat'),
+      Cabang(
+          id: 6,
+          kode: 'CKR',
+          nama: 'Cikarang',
+          alamat:
+              'Jl. Bumi Citra Lestari Raya, Waluya, Kec. Cikarang Utara, Kabupaten Bekasi, Jawa Barat'),
+    ];
+
 SeedResult buatSeed() {
-  final cabang = <Cabang>[
-    Cabang(
-        id: 1,
-        kode: 'PKY',
-        nama: 'Pekayon',
-        alamat:
-            'Jl. Kemandoran No. 42, RT.004/RW.023, Pekayon Jaya, Bekasi Selatan, Kota Bekasi 17148'),
-    Cabang(
-        id: 2,
-        kode: 'CPT',
-        nama: 'Cipete',
-        alamat:
-            'Jl. H. Saidi III No. 4A, RT.10/RW.2, Cipete Selatan, Cilandak, Jakarta Selatan'),
-    Cabang(
-        id: 3,
-        kode: 'KGD',
-        nama: 'Kelapa Gading',
-        alamat: 'Grand Emerald Apartment, Kelapa Gading, Jakarta Utara'),
-    Cabang(
-        id: 4,
-        kode: 'KMG',
-        nama: 'Kemanggisan',
-        alamat: 'Palmerah, Jakarta Barat'),
-    Cabang(
-        id: 5,
-        kode: 'CPU',
-        nama: 'Cipete Utara',
-        alamat: 'Cipete Utara / area Jakarta lainnya (alamat belum dirinci)'),
-  ];
+  final cabang = cabangResmi();
 
   final pengguna = <Pengguna>[
     Pengguna(

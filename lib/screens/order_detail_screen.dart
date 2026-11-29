@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_store.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
+import '../utils/tarif_antar_jemput.dart';
 import '../utils/tema.dart';
 import '../utils/wa_sheet.dart';
 import '../utils/widgets.dart';
@@ -264,7 +265,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                     child: Text('Antar-jemput',
                                         style: TextStyle(
                                             fontWeight: FontWeight.w600))),
-                                Text(rupiah(aj.biaya),
+                                Text(labelBiayaAntarJemput(aj.biaya),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600)),
                               ],
@@ -293,7 +294,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                           const SizedBox(height: 8),
                           BarisKV('Alamat', aj.alamat),
+                          if (aj.jarakKm > 0)
+                            BarisKV('Jarak', labelJarakKm(aj.jarakKm)),
                           BarisKV('Jadwal jemput', tglJam(aj.jadwalJemput)),
+                          BarisKV('Biaya (PP)', labelBiayaAntarJemput(aj.biaya)),
                           BarisKV(
                               'Diantar',
                               aj.jadwalAntar == null

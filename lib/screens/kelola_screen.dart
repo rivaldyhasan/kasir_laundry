@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../data/app_store.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
+import '../utils/jarak_util.dart';
 import '../utils/tema.dart';
 import '../utils/widgets.dart';
 
@@ -223,6 +224,9 @@ class _TabCabang extends StatelessWidget {
     final kode = TextEditingController(text: c?.kode ?? '');
     final alamat = TextEditingController(text: c?.alamat ?? '');
     final wa = TextEditingController(text: c?.noWhatsapp ?? '');
+    final koordinat = TextEditingController(
+        text: (c?.lat != null && c?.lng != null) ? '${c!.lat}, ${c.lng}' : '');
+    final alamatAwal = c?.alamat ?? '';
     final kunci = GlobalKey<FormState>();
     final s = AppStore.instance;
 
@@ -266,6 +270,23 @@ class _TabCabang extends StatelessWidget {
                   decoration:
                       const InputDecoration(labelText: 'Nomor WhatsApp cabang'),
                 ),
+                TextFormField(
+                  controller: koordinat,
+                  decoration: const InputDecoration(
+                    labelText: 'Koordinat (opsional)',
+                    helperText:
+                        'Salin dari Google Maps, contoh: -6.2655, 106.9918. '
+                        'Kosongkan untuk dicari otomatis dari alamat.',
+                    helperMaxLines: 3,
+                  ),
+                  validator: (v) {
+                    final x = (v ?? '').trim();
+                    if (x.isEmpty) return null;
+                    return parseKoordinat(x) == null
+                        ? 'Format: lat, lng (contoh -6.2655, 106.9918)'
+                        : null;
+                  },
+                ),
               ],
             ),
           ),
@@ -289,10 +310,20 @@ class _TabCabang extends StatelessWidget {
       target.kode = kode.text.trim().toUpperCase();
       target.alamat = alamat.text.trim();
       target.noWhatsapp = wa.text.trim();
+      final k = parseKoordinat(koordinat.text);
+      if (k != null) {
+        target.lat = k.lat;
+        target.lng = k.lng;
+      } else if (target.alamat != alamatAwal || koordinat.text.trim().isEmpty) {
+        // Alamat berubah atau koordinat dikosongkan: cari ulang otomatis.
+        target.lat = null;
+        target.lng = null;
+      }
       s.simpanCabang(target);
     }
     nama.dispose();
     kode.dispose();
+    koordinat.dispose();
     alamat.dispose();
     wa.dispose();
   }
@@ -343,6 +374,12 @@ class _TabCabang extends StatelessWidget {
                                 Text(c.alamat,
                                     style: const TextStyle(
                                         color: Colors.grey, fontSize: 12.5)),
+                              Text(
+                                  c.lat != null && c.lng != null
+                                      ? 'Titik: ${c.lat!.toStringAsFixed(5)}, ${c.lng!.toStringAsFixed(5)}'
+                                      : 'Titik: dicari otomatis saat dipakai',
+                                  style: const TextStyle(
+                                      color: Colors.grey, fontSize: 11.5)),
                               if (c.noWhatsapp.isNotEmpty)
                                 Text('WA ${c.noWhatsapp}',
                                     style: const TextStyle(

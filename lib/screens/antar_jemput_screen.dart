@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_store.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
+import '../utils/tarif_antar_jemput.dart';
 import '../utils/tema.dart';
 import '../utils/wa_sheet.dart';
 import '../utils/widgets.dart';
@@ -175,7 +176,7 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-                'Status order: ${p.status.label}  |  biaya ${rupiah(a.biaya)}',
+                'Status order: ${p.status.label}  |  ${a.jarakKm > 0 ? '${labelJarakKm(a.jarakKm)}  |  ' : ''}biaya ${labelBiayaAntarJemput(a.biaya)}',
                 style: const TextStyle(color: Colors.grey, fontSize: 12)),
             if (a.status != StatusAntarJemput.diantar) ...[
               const SizedBox(height: 10),

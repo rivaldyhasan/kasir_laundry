@@ -56,12 +56,16 @@ class Cabang {
   String nama;
   String alamat;
   String noWhatsapp;
+  double? lat; // titik koordinat cabang (untuk hitung jarak antar-jemput)
+  double? lng;
   Cabang({
     required this.id,
     required this.kode,
     required this.nama,
     this.alamat = '',
     this.noWhatsapp = '',
+    this.lat,
+    this.lng,
   });
   factory Cabang.fromJson(Map<String, dynamic> j) => Cabang(
         id: j['id'],
@@ -69,6 +73,8 @@ class Cabang {
         nama: j['nama'],
         alamat: j['alamat'] ?? '',
         noWhatsapp: j['noWhatsapp'] ?? '',
+        lat: (j['lat'] as num?)?.toDouble(),
+        lng: (j['lng'] as num?)?.toDouble(),
       );
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -76,6 +82,8 @@ class Cabang {
         'nama': nama,
         'alamat': alamat,
         'noWhatsapp': noWhatsapp,
+        'lat': lat,
+        'lng': lng,
       };
 }
 
@@ -350,6 +358,7 @@ class AntarJemput {
   DateTime jadwalJemput;
   DateTime? jadwalAntar;
   int biaya;
+  double jarakKm;
   StatusAntarJemput status;
   AntarJemput({
     required this.id,
@@ -358,6 +367,7 @@ class AntarJemput {
     required this.jadwalJemput,
     this.jadwalAntar,
     required this.biaya,
+    this.jarakKm = 0,
     required this.status,
   });
   factory AntarJemput.fromJson(Map<String, dynamic> j) => AntarJemput(
@@ -367,6 +377,7 @@ class AntarJemput {
         jadwalJemput: DateTime.parse(j['jadwalJemput']),
         jadwalAntar: _dt(j['jadwalAntar']),
         biaya: j['biaya'],
+        jarakKm: (j['jarakKm'] ?? 0).toDouble(),
         status: StatusAntarJemput.values.byName(j['status']),
       );
   Map<String, dynamic> toJson() => {
@@ -376,6 +387,7 @@ class AntarJemput {
         'jadwalJemput': jadwalJemput.toIso8601String(),
         'jadwalAntar': jadwalAntar?.toIso8601String(),
         'biaya': biaya,
+        'jarakKm': jarakKm,
         'status': status.name,
       };
 }

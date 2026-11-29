@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/app_store.dart';
 import '../models/models.dart';
+import '../services/jarak_service.dart';
 import '../utils/format.dart';
+import '../utils/jarak_util.dart';
+import '../utils/tarif_antar_jemput.dart';
 import '../utils/tema.dart';
 import '../utils/widgets.dart';
 import 'order_detail_screen.dart';
@@ -61,6 +67,22 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   bool _aj = false;
   final _alamat = TextEditingController();
   final _biayaAj = TextEditingController();
+  final _jarak = TextEditingController();
+  final _fokusAlamat = FocusNode();
+  bool _menghitung = false;
+  bool _jarakManual = false;
+  String _kunciHitung = '';
+  HasilJarak? _hasilJarak;
+
+  // saran alamat (seperti memesan ojek online)
+  Timer? _timerSaran;
+  int _idSaran = 0;
+  List<SaranAlamat> _saran = [];
+  bool _mencariSaran = false;
+  String? _galatSaran;
+  String _qSaranSelesai = '';
+  Koordinat? _titik; // titik dari saran yang dipilih
+  String _labelDipilih = '';
   DateTime _jemput = DateTime.now().add(const Duration(hours: 2));
 
   @override
@@ -68,6 +90,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     super.initState();
     _idCabang = _s.user!.idCabang;
     _pelanggan = widget.pelangganAwal;
+    // Hitung jarak otomatis begitu kasir selesai mengisi alamat.
+    _fokusAlamat.addListener(() {
+      if (!_fokusAlamat.hasFocus && _saran.isEmpty) {
+        _hitungJarak(otomatis: true);
+      }
+    });
   }
 
   @override
@@ -77,6 +105,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     _wa.dispose();
     _alamat.dispose();
     _biayaAj.dispose();
+    _jarak.dispose();
+    _fokusAlamat.dispose();
+    _timerSaran?.cancel();
     for (final x in _sepatu) {
       x.dispose();
     }
@@ -105,7 +136,24 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     return t;
   }
 
-  int get _biayaAntarJemput => _aj ? (int.tryParse(_biayaAj.text) ?? 0) : 0;
+  double get _jarakKm => double.tryParse(_jarak.text.replaceAll(',', '.')) ?? 0;
+  HasilTarif get _tarif => hitungTarifAntarJemput(
+      jumlahPasang: _sepatu.length,
+      jarakKm: _jarakKm,
+      subtotalLayanan: _totalSepatu);
+
+  /// Biaya antar-jemput: otomatis dari tabel tarif (PP); custom diisi manual.
+  int get _biayaAntarJemput {
+    if (!_aj || _jarakKm <= 0) return 0;
+    final t = _tarif;
+    return t.custom ? (int.tryParse(_biayaAj.text) ?? 0) : t.biaya;
+  }
+
+  String get _labelBiayaAj {
+    if (_jarakKm <= 0) return '-';
+    if (_tarif.custom && _biayaAntarJemput == 0) return 'Belum diisi';
+    return labelBiayaAntarJemput(_biayaAntarJemput);
+  }
   int get _totalSepatu => _sepatu.fold<int>(0, (a, x) => a + _subtotal(x));
   int get _total => _totalSepatu + _biayaAntarJemput;
   DateTime get _estimasi => _estimasiManual ?? _s.hitungEstimasi(_drafts());
@@ -186,6 +234,273 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     });
   }
 
+  /// Hitung jarak dari cabang terpilih ke alamat pelanggan (otomatis).
+  Future<void> _hitungJarak({bool otomatis = false}) async {
+    final alamat = _alamat.text.trim();
+    if (!_aj || alamat.length < 10) return;
+    if (otomatis && _jarakManual) return;
+    final cab = _s.cabangById(_idCabang);
+    if (cab == null) return;
+    final kunci = '$_idCabang|${alamat.toLowerCase()}|${_titik ?? ''}';
+    if (otomatis && kunci == _kunciHitung) return;
+
+    setState(() => _menghitung = true);
+    final tujuan = _titik;
+    final h = tujuan != null
+        ? await JarakService.instance.hitungKeTitik(cabang: cab, tujuan: tujuan)
+        : await JarakService.instance
+            .hitung(cabang: cab, alamatPelanggan: alamat);
+    if (!mounted) return;
+    setState(() {
+      _menghitung = false;
+      _hasilJarak = h;
+      _kunciHitung = kunci;
+      if (h.km != null) {
+        _jarak.text = h.km!.toStringAsFixed(1).replaceAll('.', ',');
+        _jarakManual = false;
+      }
+    });
+  }
+
+  /// Dipanggil setiap kasir mengetik di kolom alamat.
+  void _ubahAlamat(String teks) {
+    _jarakManual = false;
+    // Kasir hanya menambah detail (no. rumah, blok) setelah memilih saran:
+    // titik tetap dipakai dan daftar saran tidak muncul lagi.
+    if (_titik != null && teks.startsWith(_labelDipilih)) {
+      if (_saran.isNotEmpty) setState(() => _saran = []);
+      return;
+    }
+    _titik = null;
+    _labelDipilih = '';
+    _timerSaran?.cancel();
+    final q = teks.trim();
+    if (q.length < 3) {
+      _idSaran++;
+      setState(() {
+        _saran = [];
+        _mencariSaran = false;
+        _galatSaran = null;
+        _qSaranSelesai = '';
+      });
+      return;
+    }
+    _timerSaran = Timer(const Duration(milliseconds: 500), () => _cariSaran(q));
+  }
+
+  Future<void> _cariSaran(String q) async {
+    if (!mounted) return;
+    final id = ++_idSaran;
+    setState(() {
+      _mencariSaran = true;
+      _galatSaran = null;
+    });
+    var hasil = <SaranAlamat>[];
+    String? galat;
+    try {
+      final cab = _s.cabangById(_idCabang);
+      final bias = (cab?.lat != null && cab?.lng != null)
+          ? Koordinat(cab!.lat!, cab.lng!)
+          : null;
+      hasil = await JarakService.instance.cariSaran(q, bias: bias);
+    } catch (_) {
+      galat = 'Saran alamat tidak tersedia (periksa internet). '
+          'Alamat tetap bisa diisi manual.';
+    }
+    if (!mounted || id != _idSaran) return; // sudah ada pencarian yang lebih baru
+    setState(() {
+      _mencariSaran = false;
+      _saran = hasil;
+      _galatSaran = galat;
+      _qSaranSelesai = q;
+    });
+  }
+
+  void _pilihSaran(SaranAlamat s) {
+    final detail = ekstrakDetailAlamat(_alamat.text);
+    final teks = detail.isEmpty ? s.label : '${s.label} ($detail)';
+    _timerSaran?.cancel();
+    _idSaran++;
+    setState(() {
+      _titik = s.titik;
+      _labelDipilih = s.label;
+      _saran = [];
+      _mencariSaran = false;
+      _galatSaran = null;
+      _alamat.text = teks;
+      _alamat.selection = TextSelection.collapsed(offset: teks.length);
+      _jarakManual = false;
+    });
+    _hitungJarak();
+  }
+
+  Widget _daftarSaran() {
+    final q = _alamat.text.trim();
+    if (_titik != null && q.startsWith(_labelDipilih)) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Lokasi dipilih. Tambahkan no. rumah, blok, atau patokan di akhir alamat.',
+            style: TextStyle(color: Colors.grey, fontSize: 11.5)),
+      );
+    }
+    if (q.length < 3) return const SizedBox.shrink();
+    if (_mencariSaran) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: 8),
+            Text('Mencari alamat...',
+                style: TextStyle(color: Colors.grey, fontSize: 12)),
+          ],
+        ),
+      );
+    }
+    if (_galatSaran != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(_galatSaran!,
+            style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+      );
+    }
+    if (_saran.isEmpty) {
+      if (_qSaranSelesai != q) return const SizedBox.shrink();
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text(
+            'Tidak ada saran. Coba nama jalan atau kelurahan saja, atau isi jarak manual.',
+            style: TextStyle(color: Colors.grey, fontSize: 12)),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kGaris),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < _saran.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: kGaris),
+            InkWell(
+              onTap: () => _pilihSaran(_saran[i]),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.place_outlined, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_saran[i].judul,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13.5)),
+                          if (_saran[i].subjudul.isNotEmpty)
+                            Text(_saran[i].subjudul,
+                                style: const TextStyle(
+                                    color: Colors.grey, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text('Data peta © OpenStreetMap',
+                  style: TextStyle(color: Colors.grey, fontSize: 10)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _bukaGoogleMaps() async {
+    final cab = _s.cabangById(_idCabang);
+    final alamat = _alamat.text.trim();
+    if (cab == null || alamat.isEmpty) {
+      snack(context, 'Isi alamat pelanggan dulu.');
+      return;
+    }
+    final asal =
+        (cab.lat != null && cab.lng != null) ? '${cab.lat},${cab.lng}' : cab.alamat;
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'origin': asal,
+      'destination': alamat,
+      'travelmode': 'two-wheeler',
+    });
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) snack(context, 'Tidak dapat membuka Google Maps.');
+  }
+
+  Widget _infoJarak() {
+    final cab = _s.cabangById(_idCabang);
+    final h = _hasilJarak;
+    Widget? status;
+    if (_menghitung) {
+      status = Row(
+        children: [
+          const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('Menghitung jarak dari cabang ${cab?.nama ?? ''}...',
+                style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          ),
+        ],
+      );
+    } else if (h != null) {
+      final warna = switch (h.status) {
+        StatusJarak.tepat => Colors.green.shade700,
+        StatusJarak.perkiraan => Colors.orange.shade800,
+        StatusJarak.gagal => Colors.red.shade700,
+      };
+      status = Text(h.pesan, style: TextStyle(color: warna, fontSize: 12));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ?status,
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: _menghitung ? null : () => _hitungJarak(),
+                icon: const Icon(Icons.straighten, size: 16),
+                label: const Text('Hitung jarak'),
+              ),
+              TextButton.icon(
+                onPressed: _bukaGoogleMaps,
+                icon: const Icon(Icons.map_outlined, size: 16),
+                label: const Text('Cek di Google Maps'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   void _kembali() {
     if (_langkah == 0) {
       Navigator.pop(context);
@@ -225,7 +540,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     setState(() => _langkah++);
   }
 
-  void _simpan() {
+  Future<void> _simpan() async {
+    if (_aj &&
+        _jarakKm <= 0 &&
+        _alamat.text.trim().length >= 10 &&
+        !_menghitung) {
+      await _hitungJarak();
+      if (!mounted) return;
+    }
     if (_aj && !_kunciAj.currentState!.validate()) return;
 
     final int idPelanggan;
@@ -247,7 +569,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       sepatu: _drafts(),
       estimasi: _estimasi,
       aj: _aj
-          ? AntarJemputDraft(_alamat.text.trim(), _jemput, _biayaAntarJemput)
+          ? AntarJemputDraft(_alamat.text.trim(), _jemput, _biayaAntarJemput,
+              jarakKm: _jarakKm)
           : null,
     );
     Navigator.pushReplacement(context,
@@ -342,7 +665,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   Expanded(
                     flex: 7,
                     child: FilledButton(
-                      onPressed: terakhir ? _simpan : _lanjut,
+                      onPressed: terakhir ? () => _simpan() : _lanjut,
                       child: Text(terakhir ? 'Simpan Order' : 'Lanjut  →'),
                     ),
                   ),
@@ -461,7 +784,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         .map((c) =>
                             DropdownMenuItem(value: c.id, child: Text(c.nama)))
                         .toList(),
-                    onChanged: (v) => setState(() => _idCabang = v ?? _idCabang),
+                    onChanged: (v) => setState(() {
+                      _idCabang = v ?? _idCabang;
+                      _hasilJarak = null;
+                      _kunciHitung = '';
+                      _saran = [];
+                    }),
                   ),
                 ],
               ),
@@ -895,10 +1223,32 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _alamat,
+                    focusNode: _fokusAlamat,
                     maxLines: 2,
-                    decoration: _dekor('Alamat lengkap'),
+                    onChanged: _ubahAlamat,
+                    decoration: _dekor('Ketik nama jalan atau tempat'),
                     validator: (v) => (_aj && (v == null || v.trim().isEmpty))
                         ? 'Alamat wajib diisi'
+                        : null,
+                  ),
+                  _daftarSaran(),
+                  _infoJarak(),
+                  const SizedBox(height: 4),
+                  LabelKecil(
+                      'Jarak dari cabang ${_s.cabangById(_idCabang)?.nama ?? ''}'),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _jarak,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    ],
+                    onChanged: (_) => setState(() => _jarakManual = true),
+                    decoration: _dekor('Terisi otomatis, bisa diubah')
+                        .copyWith(suffixText: 'km'),
+                    validator: (v) => (_aj && _jarakKm <= 0)
+                        ? 'Jarak wajib diisi (km)'
                         : null,
                   ),
                   const SizedBox(height: 10),
@@ -915,21 +1265,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const LabelKecil('Biaya antar-jemput'),
                   const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _biayaAj,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setState(() {}),
-                    decoration: _dekor('0', prefix: 'Rp '),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                        'Tarif belum ditetapkan di proposal, isi sesuai kesepakatan.',
-                        style: TextStyle(color: Colors.grey, fontSize: 11.5)),
-                  ),
+                  if (_jarakKm <= 0)
+                    const Text('Isi jarak untuk menghitung tarif otomatis.',
+                        style: TextStyle(color: Colors.grey, fontSize: 12))
+                  else
+                    _kartuTarif(),
                 ],
               ],
             ),
@@ -938,7 +1279,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             child: Column(
               children: [
                 BarisKV('Layanan sepatu', rupiah(_totalSepatu)),
-                if (_aj) BarisKV('Antar-jemput', rupiah(_biayaAntarJemput)),
+                if (_aj) BarisKV('Antar-jemput (PP)', _labelBiayaAj),
                 const Divider(height: 20),
                 BarisKV('Total tagihan', rupiah(_total), tebal: true),
               ],
@@ -946,6 +1287,93 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _kartuTarif() {
+    final t = _tarif;
+    final saran = saranAntarJemput(
+        jumlahPasang: _sepatu.length,
+        jarakKm: _jarakKm,
+        subtotalLayanan: _totalSepatu);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: kAbu, borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const LabelKecil('Tarif otomatis (PP)'),
+                    const SizedBox(height: 2),
+                    Text(t.kelompok,
+                        style: const TextStyle(fontSize: 12.5)),
+                    Text('${_sepatu.length} pasang  |  ${labelJarakKm(_jarakKm)}',
+                        style:
+                            const TextStyle(color: Colors.grey, fontSize: 11.5)),
+                  ],
+                ),
+              ),
+              if (t.gratis)
+                const LabelChip('GRATIS', Colors.green)
+              else if (t.custom)
+                const LabelChip('Custom', Colors.deepOrange)
+              else
+                Text(rupiah(t.biaya),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 17)),
+            ],
+          ),
+        ),
+        if (saran != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF8E1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.lightbulb_outline, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(saran, style: const TextStyle(fontSize: 12.5))),
+              ],
+            ),
+          ),
+        if (t.custom) ...[
+          const SizedBox(height: 10),
+          const LabelKecil('Biaya antar-jemput (custom)'),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _biayaAj,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() {}),
+            decoration: _dekor('Sesuai kesepakatan', prefix: 'Rp '),
+            validator: (v) => (_aj && _tarif.custom &&
+                    (int.tryParse(v ?? '') ?? 0) <= 0)
+                ? 'Isi biaya sesuai kesepakatan'
+                : null,
+          ),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => tampilkanTabelTarif(context),
+            child: const Text('Lihat tabel tarif'),
+          ),
+        ),
+      ],
     );
   }
 

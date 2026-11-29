@@ -787,9 +787,11 @@ class _KartuOrder extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            pertama == null || pertama.merekSepatu.isEmpty
+                            pertama == null
                                 ? 'Rincian belum tercatat'
-                                : pertama.merekSepatu,
+                                : (pertama.merekSepatu.isEmpty
+                                    ? 'Merek tidak diisi'
+                                    : pertama.merekSepatu),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 13),
                           ),

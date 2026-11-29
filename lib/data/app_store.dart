@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
 import '../utils/security.dart';
+import '../utils/tarif_antar_jemput.dart';
 import 'seed_data.dart';
 
 /// Draft satu sepatu pada form order (belum disimpan).
@@ -24,7 +25,9 @@ class AntarJemputDraft {
   final String alamat;
   final DateTime jadwalJemput;
   final int biaya;
-  AntarJemputDraft(this.alamat, this.jadwalJemput, this.biaya);
+  final double jarakKm;
+  AntarJemputDraft(this.alamat, this.jadwalJemput, this.biaya,
+      {this.jarakKm = 0});
 }
 
 class Laporan {
@@ -53,6 +56,7 @@ class AppStore extends ChangeNotifier {
   static final AppStore instance = AppStore._();
 
   static const _kDb = 'ssc_db_v1';
+  static const _kMigCabang = 'ssc_migrasi_cabang_v2';
 
   List<Cabang> cabang = [];
   List<Pengguna> pengguna = [];
@@ -82,6 +86,7 @@ class AppStore extends ChangeNotifier {
       notifikasi = s.notifikasi;
       antarJemput = [];
       await _save();
+      await prefs.setBool(_kMigCabang, true); // seed sudah memakai 6 cabang resmi
       return;
     }
     final m = jsonDecode(raw) as Map<String, dynamic>;
@@ -99,6 +104,34 @@ class AppStore extends ChangeNotifier {
     notifikasi = baca('notifikasi', NotifikasiWa.fromJson);
     antarJemput = baca('antarJemput', AntarJemput.fromJson);
     qrisPath = m['qrisPath'] as String?;
+    await _migrasiCabangV2(prefs);
+  }
+
+  /// Sekali jalan: samakan data lama dengan 6 cabang resmi (alamat baru,
+  /// Cipete Utara menjadi Puri Park View, dan tambah Cikarang).
+  Future<void> _migrasiCabangV2(SharedPreferences prefs) async {
+    if (prefs.getBool(_kMigCabang) == true) return;
+    for (final r in cabangResmi()) {
+      var c = _cari(cabang, (e) => e.kode == r.kode);
+      if (c == null && r.kode == 'PPV') {
+        c = _cari(cabang, (e) => e.kode == 'CPU');
+      }
+      if (c == null) {
+        cabang.add(Cabang(
+            id: _nextId(cabang.map((e) => e.id)),
+            kode: r.kode,
+            nama: r.nama,
+            alamat: r.alamat));
+      } else {
+        c.kode = r.kode;
+        c.nama = r.nama;
+        c.alamat = r.alamat;
+        c.lat = null;
+        c.lng = null;
+      }
+    }
+    await prefs.setBool(_kMigCabang, true);
+    await _save();
   }
 
   Future<void> _save() async {
@@ -303,6 +336,7 @@ class AppStore extends ChangeNotifier {
           alamat: aj.alamat,
           jadwalJemput: aj.jadwalJemput,
           biaya: aj.biaya,
+          jarakKm: aj.jarakKm,
           status: StatusAntarJemput.menungguJemput));
     }
     detail.addAll(baru);
@@ -518,7 +552,7 @@ class AppStore extends ChangeNotifier {
           '${d.merekSepatu.isEmpty ? '' : ' [${d.merekSepatu}]'}');
       b.writeln('   ${rupiah(d.harga)}');
     }
-    if (aj != null) b.writeln('Antar-jemput\n   ${rupiah(aj.biaya)}');
+    if (aj != null) b.writeln('Antar-jemput (PP)\n   ${labelBiayaAntarJemput(aj.biaya)}');
     b
       ..writeln('--------------------------------')
       ..writeln('TOTAL    : ${rupiah(p.totalBiaya)}')
@@ -533,6 +567,15 @@ class AppStore extends ChangeNotifier {
   }
 
   // --------------------------------------------------- kelola (owner)
+  /// Menyimpan titik koordinat cabang hasil pencarian alamat.
+  void simpanKoordinatCabang(int idCabang, double lat, double lng) {
+    final c = cabangById(idCabang);
+    if (c == null) return;
+    c.lat = lat;
+    c.lng = lng;
+    _commit();
+  }
+
   void simpanCabang(Cabang c) {
     if (c.id == 0) {
       c.id = _nextId(cabang.map((e) => e.id));
