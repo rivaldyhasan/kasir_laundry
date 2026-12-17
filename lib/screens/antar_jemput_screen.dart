@@ -25,8 +25,7 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
     final hasil = _s.antarJemput.where((a) {
       final p = _s.pesananById(a.idPesanan);
       return a.status == st && p != null && ids.contains(p.idCabang);
-    }).toList()
-      ..sort((a, b) => a.jadwalJemput.compareTo(b.jadwalJemput));
+    }).toList()..sort((a, b) => a.jadwalJemput.compareTo(b.jadwalJemput));
     return hasil;
   }
 
@@ -36,10 +35,10 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
   }
 
   static String _namaTab(StatusAntarJemput s) => switch (s) {
-        StatusAntarJemput.menungguJemput => 'Tunggu',
-        StatusAntarJemput.dijemput => 'Dijemput',
-        StatusAntarJemput.diantar => 'Diantar',
-      };
+    StatusAntarJemput.menungguJemput => 'Tunggu',
+    StatusAntarJemput.dijemput => 'Dijemput',
+    StatusAntarJemput.diantar => 'Diantar',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +61,8 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                           Expanded(
                             child: Padding(
                               padding: EdgeInsets.only(
-                                  right: st == StatusAntarJemput.diantar ? 0 : 8),
+                                right: st == StatusAntarJemput.diantar ? 0 : 8,
+                              ),
                               child: Pil(
                                 '${_namaTab(st)} (${_daftar(st).length})',
                                 lebar: true,
@@ -77,8 +77,11 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                   Expanded(
                     child: daftar.isEmpty
                         ? const Center(
-                            child: Text('Belum ada tugas di tahap ini',
-                                style: TextStyle(color: Colors.grey)))
+                            child: Text(
+                              'Belum ada tugas di tahap ini',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          )
                         : ListView.builder(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                             itemCount: daftar.length,
@@ -97,7 +100,8 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
   Widget _kartu(AntarJemput a) {
     final p = _s.pesananById(a.idPesanan)!;
     final pel = _s.pelangganById(p.idPelanggan);
-    final siapAntar = a.status == StatusAntarJemput.dijemput &&
+    final siapAntar =
+        a.status == StatusAntarJemput.dijemput &&
         p.status.index >= StatusPesanan.selesai.index;
     return Panel(
       padding: EdgeInsets.zero,
@@ -107,21 +111,31 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InkWell(
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => OrderDetailScreen(idPesanan: p.id))),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OrderDetailScreen(idPesanan: p.id),
+                ),
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(pel?.nama ?? '-',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 15)),
                         Text(
-                            '${p.noPesanan}  |  ${_s.cabangById(p.idCabang)?.nama ?? '-'}',
-                            style: const TextStyle(
-                                color: Colors.grey, fontSize: 12)),
+                          pel?.nama ?? '-',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        Text(
+                          '${p.noPesanan}  |  ${_s.cabangById(p.idCabang)?.nama ?? '-'}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -137,7 +151,9 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                  color: kAbu, borderRadius: BorderRadius.circular(12)),
+                color: kAbu,
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -147,8 +163,11 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                       const Icon(Icons.place_outlined, size: 18),
                       const SizedBox(width: 6),
                       Expanded(
-                          child: Text(a.alamat,
-                              style: const TextStyle(fontSize: 13))),
+                        child: Text(
+                          a.alamat,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -156,8 +175,10 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                     children: [
                       const Icon(Icons.schedule, size: 18),
                       const SizedBox(width: 6),
-                      Text('Jemput ${tglJam(a.jadwalJemput)}',
-                          style: const TextStyle(fontSize: 12.5)),
+                      Text(
+                        'Jemput ${tglJam(a.jadwalJemput)}',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
                     ],
                   ),
                   if (a.jadwalAntar != null) ...[
@@ -166,8 +187,10 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                       children: [
                         const Icon(Icons.check_circle_outline, size: 18),
                         const SizedBox(width: 6),
-                        Text('Diantar ${tglJam(a.jadwalAntar!)}',
-                            style: const TextStyle(fontSize: 12.5)),
+                        Text(
+                          'Diantar ${tglJam(a.jadwalAntar!)}',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
                       ],
                     ),
                   ],
@@ -176,8 +199,9 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-                'Status order: ${p.status.label}  |  ${a.jarakKm > 0 ? '${labelJarakKm(a.jarakKm)}  |  ' : ''}biaya ${labelBiayaAntarJemput(a.biaya)}',
-                style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              'Status order: ${p.status.label}  |  ${a.jarakKm > 0 ? '${labelJarakKm(a.jarakKm)}  |  ' : ''}biaya ${labelBiayaAntarJemput(a.biaya)}',
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
+            ),
             if (a.status != StatusAntarJemput.diantar) ...[
               const SizedBox(height: 10),
               Row(
@@ -190,7 +214,8 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                         foregroundColor: kHitam,
                         side: const BorderSide(color: kGaris),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: () => tampilkanSheetWa(context, p),
                       icon: const Icon(Icons.chat_bubble_outline, size: 16),
@@ -202,12 +227,14 @@ class _AntarJemputScreenState extends State<AntarJemputScreen> {
                     flex: 6,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
+                        minimumSize: const Size(0, 44),
+                      ),
                       onPressed: () => _maju(a),
                       child: Text(
-                          a.status == StatusAntarJemput.menungguJemput
-                              ? 'Tandai dijemput  →'
-                              : 'Tandai diantar  →'),
+                        a.status == StatusAntarJemput.menungguJemput
+                            ? 'Tandai dijemput  →'
+                            : 'Tandai diantar  →',
+                      ),
                     ),
                   ),
                 ],
